@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { type QueryKey, useQuery } from '@tanstack/react-query';
 
@@ -13,6 +13,7 @@ import {
 
 import type { AccountNotifications, GitifyError, GitifyNotification, Status } from '../../types';
 
+import { getAccountUUID } from '../../utils/auth/utils';
 import { doesAllAccountsHaveErrors } from '../../utils/core/errors';
 import {
   filterBaseNotifications,
@@ -44,21 +45,8 @@ export interface NotificationsQueryResult {
   refetch: () => void;
 }
 
-/**
- * Keep previous notifications visible across query-key changes only when they
- * contain actual content or account errors. An account set with empty inboxes is
- * not content: it must not make a new account set look settled. Returning
- * undefined lets the query report initial loading instead.
- */
-function keepNonEmptyPreviousData(
-  previousData: AccountNotifications[] | undefined,
-): AccountNotifications[] | undefined {
-  return previousData?.some((account) => account.notifications.length > 0 || account.error !== null)
-    ? previousData
-    : undefined;
-}
 
-async function fetchNotificationsWithReconnect() {
+async function fetchNotificationsWithReconnect({ signal }: { signal: AbortSignal }) {
   const connectionAtStart = getNetworkStatus();
   const hasReconnected = () => {
     const currentConnection = getNetworkStatus();
@@ -66,19 +54,23 @@ async function fetchNotificationsWithReconnect() {
   };
 
   try {
-    const notifications = await getAllNotifications();
+    const notifications = await getAllNotifications(signal);
+    if (signal.aborted) return [];
     if (!doesAllAccountsHaveErrors(notifications) || !hasReconnected()) {
       return notifications;
     }
   } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return [];
+    if (signal.aborted) return [];
     if (!hasReconnected()) {
       throw error;
     }
   }
 
+  if (signal.aborted) return [];
   // TanStack reuses the in-flight request on reconnect. If that request failed,
   // make one fresh attempt before committing a failed result to the cache.
-  return getAllNotifications();
+  return getAllNotifications(signal);
 }
 
 /**
@@ -95,6 +87,44 @@ export const useNotificationsQuery = ({ poll }: { poll: boolean }): Notification
 
   // Account store values
   const accounts = useAccountsStore((s) => s.accounts);
+
+  /**
+   * Keep previous notifications visible across query-key changes only when they
+   * contain actual content or account errors AND the accounts are the same as the
+   * current session (same UUIDs in the same order). When accounts have been added,
+   * removed, or reordered the previous data is discarded to prevent cross-account
+   * data confusion. An account set with empty inboxes is not content: it must not
+   * make a new account set look settled. Returning undefined lets the query report
+   * initial loading instead.
+   */
+  const keepNonEmptyPreviousData = useCallback(
+    (previousData: AccountNotifications[] | undefined): AccountNotifications[] | undefined => {
+      if (!previousData) {
+        return undefined;
+      }
+
+      const currentUUIDs = accounts.map(getAccountUUID);
+      const previousUUIDs = previousData.map((a) => getAccountUUID(a.account));
+
+      // Don't reuse previous data if it doesn't correspond to the same accounts
+      // in the same order. A prefix match is allowed (existing accounts unchanged,
+      // new accounts added at the end) because the prefix data is still valid.
+      // Accounts removed or reordered invalidate the previous data.
+      if (
+        previousUUIDs.length > currentUUIDs.length ||
+        previousUUIDs.some((uuid, i) => uuid !== currentUUIDs[i])
+      ) {
+        return undefined;
+      }
+
+      return previousData.some(
+        (account) => account.notifications.length > 0 || account.error !== null,
+      )
+        ? previousData
+        : undefined;
+    },
+    [accounts],
+  );
   const isPowerActive = usePowerStateStore((s) => s.isActive);
 
   // Filter store values

@@ -64,13 +64,23 @@ function getNotifications(accounts: Account[]) {
  *
  * @returns A promise that resolves to an array of account notifications.
  */
-export async function getAllNotifications(): Promise<AccountNotifications[]> {
+export async function getAllNotifications(signal?: AbortSignal): Promise<AccountNotifications[]> {
   const accountNotifications: AccountNotifications[] = await Promise.all(
     getNotifications(useAccountsStore.getState().accounts)
       .filter((response) => !!response)
       .map(async (accountNotifications) => {
+        if (signal?.aborted) {
+          const err = new DOMException('The operation was aborted', 'AbortError');
+          throw err;
+        }
+
         try {
           const notifications: RawGitifyNotification[] = await accountNotifications.notifications;
+
+          if (signal?.aborted) {
+            const err = new DOMException('The operation was aborted', 'AbortError');
+            throw err;
+          }
 
           // All notifications are cached unfiltered; filtering happens in the
           // notifications query `select` so filter changes apply instantly
@@ -80,7 +90,7 @@ export async function getAllNotifications(): Promise<AccountNotifications[]> {
           // become visible.
           const baseFiltered = filterBaseNotifications(notifications);
 
-          const enriched = await enrichNotifications(baseFiltered);
+          const enriched = await enrichNotifications(baseFiltered, signal);
           const enrichedById = new Map(
             enriched.map((notification) => [notification.id, notification]),
           );
@@ -95,6 +105,9 @@ export async function getAllNotifications(): Promise<AccountNotifications[]> {
             error: null,
           };
         } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') {
+            throw err;
+          }
           rendererLogError(
             'getAllNotifications',
             'error occurred while fetching account notifications',
@@ -109,6 +122,11 @@ export async function getAllNotifications(): Promise<AccountNotifications[]> {
         }
       }),
   );
+
+  if (signal?.aborted) {
+    const err = new DOMException('The operation was aborted', 'AbortError');
+    throw err;
+  }
 
   // Set the order property for the notifications
   stabilizeNotificationsOrder(accountNotifications);
@@ -136,6 +154,7 @@ export async function getAllNotifications(): Promise<AccountNotifications[]> {
  */
 export async function enrichNotifications(
   notifications: RawGitifyNotification[],
+  signal?: AbortSignal,
 ): Promise<RawGitifyNotification[]> {
   if (!useSettingsStore.getState().detailedNotifications || !notifications.length) {
     return notifications;

@@ -167,7 +167,7 @@ export const useNotificationEffects = ({
     }
 
     return window.gitify.onSystemWake(() => {
-      refetch({ cancelRefetch: false });
+      refetch({ cancelRefetch: true });
     });
   }, [enabled, refetch]);
 

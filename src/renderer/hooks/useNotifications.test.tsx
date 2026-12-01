@@ -1289,19 +1289,29 @@ describe('renderer/hooks/useNotifications.ts', () => {
       }
     });
 
-    it('deduplicates duplicate wake events while a refetch is in flight', async () => {
+    it('cancels stale wake fetch and starts fresh on duplicate wake events', async () => {
       useAccountsStore.setState({ accounts: [mockGitHubCloudAccount] });
       getAllNotificationsMock.mockResolvedValueOnce(mockSingleAccountNotifications);
 
       renderNotificationsHook();
       await waitFor(() => expect(getAllNotificationsMock).toHaveBeenCalledTimes(1));
 
-      let resolveRefetch: (value: AccountNotifications[]) => void = () => {};
-      getAllNotificationsMock.mockReturnValueOnce(
-        new Promise((resolve) => {
-          resolveRefetch = resolve;
-        }),
-      );
+      // Each wake event cancels the previous in-flight fetch and starts a new
+      // one, so duplicate wake events produce three calls total (initial + two
+      // wake-triggered fetches).
+      let resolveFirstWake: (value: AccountNotifications[]) => void = () => {};
+      let resolveSecondWake: (value: AccountNotifications[]) => void = () => {};
+      getAllNotificationsMock
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveFirstWake = resolve;
+          }),
+        )
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveSecondWake = resolve;
+          }),
+        );
 
       const wakeCallback = vi.mocked(window.gitify.onSystemWake).mock.calls[0][0];
       act(() => {
@@ -1309,10 +1319,11 @@ describe('renderer/hooks/useNotifications.ts', () => {
         wakeCallback();
       });
 
-      expect(getAllNotificationsMock).toHaveBeenCalledTimes(2);
+      expect(getAllNotificationsMock).toHaveBeenCalledTimes(3);
 
       await act(async () => {
-        resolveRefetch(mockSingleAccountNotifications);
+        resolveFirstWake(mockSingleAccountNotifications);
+        resolveSecondWake(mockSingleAccountNotifications);
         await Promise.resolve();
       });
     });
