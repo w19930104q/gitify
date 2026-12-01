@@ -43,7 +43,7 @@ export function GlobalEffects() {
 
   // Notification fetching side effects (sound / native alerts, interval/focus/reconnect
   // polling, and the system-wake refetch)
-  const { status, notificationCount } = useNotificationsHost();
+  const { status, unreadNotificationCount } = useNotificationsHost();
 
   // Periodic account refreshes (startup + hourly interval)
   useAccounts();
@@ -56,14 +56,14 @@ export function GlobalEffects() {
 
   // oxlint-disable-next-line react/exhaustive-deps -- We want to update the tray on setting or notification changes
   useEffect(() => {
-    const trayCount = status === 'error' ? -1 : notificationCount;
+    const trayCount = status === 'error' ? -1 : unreadNotificationCount;
     setTrayIconColorAndTitle(trayCount, isNetworkOnline);
   }, [
     showNotificationsCountInTray,
     useUnreadActiveIcon,
     trayIconAppearance,
     status,
-    notificationCount,
+    unreadNotificationCount,
     isNetworkOnline,
   ]);
 

@@ -24,7 +24,7 @@ describe('renderer/components/GlobalEffects.tsx', () => {
 
   it('updates the tray icon with the notification count', async () => {
     await act(async () => {
-      renderWithProviders(<GlobalEffects />, { status: 'success', notificationCount: 3 });
+      renderWithProviders(<GlobalEffects />, { status: 'success', unreadNotificationCount: 3 });
     });
 
     expect(setTrayIconColorAndTitleSpy).toHaveBeenCalledWith(3, true);
@@ -32,7 +32,7 @@ describe('renderer/components/GlobalEffects.tsx', () => {
 
   it('updates the tray icon with the error state', async () => {
     await act(async () => {
-      renderWithProviders(<GlobalEffects />, { status: 'error', notificationCount: 3 });
+      renderWithProviders(<GlobalEffects />, { status: 'error', unreadNotificationCount: 3 });
     });
 
     expect(setTrayIconColorAndTitleSpy).toHaveBeenCalledWith(-1, true);
@@ -40,7 +40,7 @@ describe('renderer/components/GlobalEffects.tsx', () => {
 
   it('does not report an error to the tray while an online query is paused', async () => {
     await act(async () => {
-      renderWithProviders(<GlobalEffects />, { status: 'paused', notificationCount: 3 });
+      renderWithProviders(<GlobalEffects />, { status: 'paused', unreadNotificationCount: 3 });
     });
 
     expect(setTrayIconColorAndTitleSpy).toHaveBeenCalledWith(3, true);

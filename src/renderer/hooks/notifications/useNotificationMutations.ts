@@ -167,12 +167,12 @@ export const useNotificationMutations = (
       return context;
     },
 
-    onSuccess: ({ succeeded, failed }, _variables, context) => {
+    onSuccess: ({ succeeded, failed }, variables, context) => {
       // Cache removal happens here (once the request resolves) rather than
       // optimistically in `onMutate`, so the row's exit animation - started
       // synchronously on click - has time to play before the notification
       // disappears from the list.
-      if (succeeded.length > 0) {
+      if (succeeded.length > 0 && !variables.optimistic) {
         queryClient.setQueryData<AccountNotifications[]>(notificationsQueryKey, (existing) =>
           removeNotificationsForAccount(succeeded[0].account, succeeded, existing ?? []),
         );
