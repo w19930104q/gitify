@@ -96,6 +96,28 @@ export type AccountsStore = AccountsState & AccountsActions;
 // ============================================================================
 
 /**
+ * A snapshot of non-account filter values, scoped to a particular account
+ * selection.  Stored per-account-combination so switching accounts restores
+ * the filters that were last active for that account.
+ */
+export interface FilterSnapshot {
+  includeSearchTokens: SearchToken[];
+  excludeSearchTokens: SearchToken[];
+  userTypes: UserTypeFilterValue[];
+  subjectTypes: SubjectTypeFilterValue[];
+  states: FilterStateType[];
+  reasons: ReasonFilterValue[];
+  reviewRequestTypes: ReviewRequestTypeFilterValue[];
+}
+
+/**
+ * Per-account-combination filter snapshots, keyed by a sorted, comma-joined
+ * list of account UUIDs (or `__all__` when no account filter is active).
+ * Persisted alongside the rest of the filter state.
+ */
+export type FilterSnapshots = Record<string, FilterSnapshot>;
+
+/**
  * Settings related to the filtering of notifications within the application.
  */
 export interface FiltersState {
@@ -139,13 +161,18 @@ export interface FiltersState {
    * The review request types to filter notifications by.
    */
   reviewRequestTypes: ReviewRequestTypeFilterValue[];
+
+  /**
+   * Per-account-combination filter snapshots.  @see FilterSnapshots
+   */
+  filterSnapshots: FilterSnapshots;
 }
 
 /**
  * All allowed Filter types.
  * Automatically derived from the FiltersState.
  */
-export type FilterKey = keyof FiltersState;
+export type FilterKey = Exclude<keyof FiltersState, 'filterSnapshots'>;
 
 /**
  * Type-safe update function for filters.
@@ -161,6 +188,7 @@ export type UpdateFilter = <K extends FilterKey>(
  */
 export interface FiltersActions {
   hasActiveFilters: () => boolean;
+  setAccountFilter: (uuid: AccountUUID, checked: boolean) => void;
   updateFilter: UpdateFilter;
   pruneAccounts: (validAccounts: AccountUUID[]) => void;
   reset: () => void;

@@ -90,6 +90,82 @@ describe('renderer/stores/useFiltersStore.ts', () => {
     });
   });
 
+
+  describe('setAccountFilter snapshot behaviour', () => {
+    const accountA = 'uuid-a' as AccountUUID;
+    const accountB = 'uuid-b' as AccountUUID;
+
+    beforeEach(() => {
+      useFiltersStore.setState({ ...DEFAULT_FILTERS_STATE });
+    });
+
+    it('saves and restores an account filter snapshot on a round-trip', () => {
+      // Select account A and apply custom filters
+      useFiltersStore.getState().setAccountFilter(accountA, true);
+      useFiltersStore.getState().updateFilter('reasons', 'review_requested', true);
+
+      expect(useFiltersStore.getState().accounts).toEqual([accountA]);
+      expect(useFiltersStore.getState().reasons).toEqual(['review_requested']);
+
+      // Deselect A — snapshot saved for A, __all__ restored (default empty)
+      useFiltersStore.getState().setAccountFilter(accountA, false);
+      expect(useFiltersStore.getState().accounts).toEqual([]);
+      // __all__ snapshot (default) is restored
+      expect(useFiltersStore.getState().reasons).toEqual([]);
+
+      // Select only account A again — A's snapshot should be restored
+      useFiltersStore.getState().setAccountFilter(accountA, true);
+      expect(useFiltersStore.getState().accounts).toEqual([accountA]);
+      expect(useFiltersStore.getState().reasons).toEqual(['review_requested']);
+    });
+
+    it('keeps each account filter configuration independent', () => {
+      // Prime the __all__ snapshot by switching away from default first
+      useFiltersStore.getState().setAccountFilter(accountA, true);
+      // Now deselect A (saves A snapshot), update __all__ filters
+      useFiltersStore.getState().setAccountFilter(accountA, false);
+      expect(useFiltersStore.getState().accounts).toEqual([]);
+
+      // Now select A, configure its filters, then switch to B
+      useFiltersStore.getState().setAccountFilter(accountA, true);
+      useFiltersStore.getState().updateFilter('reasons', 'review_requested', true);
+      useFiltersStore.getState().updateFilter('subjectTypes', 'PullRequest', true);
+
+      // Deselect A, select B
+      useFiltersStore.getState().setAccountFilter(accountA, false);
+      useFiltersStore.getState().setAccountFilter(accountB, true);
+
+      // B inherits the current state (from __all__) since it has no snapshot yet
+      expect(useFiltersStore.getState().accounts).toEqual([accountB]);
+
+      // Configure B differently
+      useFiltersStore.getState().updateFilter('reasons', 'subscribed', true);
+      useFiltersStore.getState().updateFilter('subjectTypes', 'Issue', true);
+
+      // Switch back to A
+      useFiltersStore.getState().setAccountFilter(accountB, false);
+      useFiltersStore.getState().setAccountFilter(accountA, true);
+
+      // A's snapshot should be restored exactly
+      expect(useFiltersStore.getState().accounts).toEqual([accountA]);
+      expect(useFiltersStore.getState().reasons).toEqual(['review_requested']);
+      expect(useFiltersStore.getState().subjectTypes).toEqual(['PullRequest']);
+    });
+
+    it('preserves snapshots after a reset', () => {
+      useFiltersStore.getState().setAccountFilter(accountA, true);
+      useFiltersStore.getState().updateFilter('reasons', 'review_requested', true);
+
+      // Deselect to save snapshot, then reset
+      useFiltersStore.getState().setAccountFilter(accountA, false);
+      useFiltersStore.getState().reset();
+
+      // Select A again — snapshot should still be intact
+      useFiltersStore.getState().setAccountFilter(accountA, true);
+      expect(useFiltersStore.getState().reasons).toEqual(['review_requested']);
+    });
+  });
+
   describe('pruneAccounts', () => {
     it('keeps only account filters that match a known account', () => {
       useFiltersStore.setState({

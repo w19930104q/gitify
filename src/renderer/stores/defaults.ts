@@ -34,6 +34,7 @@ export const DEFAULT_FILTERS_STATE: FiltersState = {
   states: [],
   reasons: [],
   reviewRequestTypes: [],
+  filterSnapshots: {},
 };
 
 /**

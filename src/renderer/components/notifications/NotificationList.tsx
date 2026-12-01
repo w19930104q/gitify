@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { LegendList } from '@legendapp/list/react';
+import { LegendList, type LegendListRef } from '@legendapp/list/react';
 
-import { useAccountsStore, useSettingsStore } from '../../stores';
+import { useAccountsStore, useFiltersStore, useSettingsStore } from '../../stores';
 
 import { type AccountNotifications, type GitifyNotification } from '../../types';
 
@@ -45,6 +45,38 @@ export function NotificationList({
   const [animatingRepositories, setAnimatingRepositories] = useState<
     ReadonlyMap<string, ReadonlySet<string>>
   >(new Map());
+
+  // Per-account-filter-snapshot scroll position preservation.
+  // Keyed the same way as filter snapshots (sorted comma-joined UUIDs or '__all__').
+  const listRef = useRef<LegendListRef>(null);
+  const scrollOffsetsRef = useRef<Map<string, number>>(new Map());
+  const currentKeyRef = useRef<string>('');
+  const filteredAccounts = useFiltersStore((s) => s.accounts);
+  const snapshotKey =
+    filteredAccounts.length === 0
+      ? '__all__'
+      : [...filteredAccounts].sort().join(',');
+
+  // Save scroll offset before the snapshot key changes, then restore.
+  useEffect(() => {
+    const prevKey = currentKeyRef.current;
+    if (prevKey && prevKey !== snapshotKey) {
+      const list = listRef.current;
+      const scrollable = list?.getScrollableNode?.();
+      const offset = scrollable instanceof HTMLElement ? scrollable.scrollTop : 0;
+      scrollOffsetsRef.current.set(prevKey, offset);
+    }
+    currentKeyRef.current = snapshotKey;
+
+    // Restore on next tick after LegendList has laid out
+    const targetOffset = scrollOffsetsRef.current.get(snapshotKey);
+    if (targetOffset !== undefined && targetOffset > 0) {
+      const raf = requestAnimationFrame(() => {
+        listRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [snapshotKey]);
 
   const toggleCollapsedAccount = useCallback((accountUUID: string) => {
     setCollapsedAccounts((current) => {
@@ -132,6 +164,7 @@ export function NotificationList({
   return (
     <div className="grow min-h-0 overflow-hidden">
       <LegendList
+        ref={listRef}
         className="overflow-y-auto"
         data={items}
         estimatedItemSize={58}

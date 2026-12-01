@@ -16,7 +16,7 @@ export function AccountFilter() {
   const { notifications } = useNotifications();
   const accounts = useAccountsStore((s) => s.accounts);
   const filteredAccounts = useFiltersStore((s) => s.accounts);
-  const updateFilter = useFiltersStore((s) => s.updateFilter);
+  const setAccountFilter = useFiltersStore((s) => s.setAccountFilter);
 
   return (
     <fieldset id="filter-accounts">
@@ -44,7 +44,7 @@ export function AccountFilter() {
               key={uuid}
               label={label}
               name={`account-${uuid}`}
-              onChange={() => updateFilter('accounts', uuid, !isChecked)}
+              onChange={() => setAccountFilter(uuid, !isChecked)}
             />
           );
         })}
