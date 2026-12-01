@@ -110,10 +110,20 @@ export async function getAllNotifications(): Promise<AccountNotifications[]> {
       }),
   );
 
-  // Set the order property for the notifications
-  stabilizeNotificationsOrder(accountNotifications);
+  // Drop results for accounts removed since the fetch began. Late-arriving
+  // responses for a deleted account must not overwrite the query cache and
+  // undo a prior `removeAccountNotifications`.
+  const currentAccountUUIDs = new Set(
+    useAccountsStore.getState().accounts.map(getAccountUUID),
+  );
+  const surviving = accountNotifications.filter((an) =>
+    currentAccountUUIDs.has(getAccountUUID(an.account)),
+  );
 
-  return accountNotifications;
+  // Set the order property for the notifications
+  stabilizeNotificationsOrder(surviving);
+
+  return surviving;
 }
 
 /**
